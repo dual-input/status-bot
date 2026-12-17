@@ -15,6 +15,7 @@ export const config: Config = {
     links: [
       { name: "Docs", url: "https://docs.dualinput.app" },
       { name: "Discord", url: "https://discord.gg/Z8MqaSFczT" },
+      { name: "GitHub", url: "https://github.com/dual-input/dualinput" },
     ],
   },
   services: [
