@@ -1,0 +1,62 @@
+// The status bot: every 3 minutes, Cloudflare starts this Worker, which checks each service in
+// config.ts, sends its owner a DM about each one that broke or came back, and edits its one message
+// on Discord to match. It holds no connection to Discord and answers no requests.
+
+import { config } from "../config.ts"
+import { checkAll, type Service } from "./check.ts"
+import { Discord } from "./discord.ts"
+import { statusMessage } from "./message.ts"
+import { FIRST, next, type State } from "./state.ts"
+
+export type Config = {
+  discord: {
+    /** The channel the status message goes in, which the bot needs View Channel and Send Messages in. */
+    channel: string
+    /** Whose account gets the DMs, who has to share a server with the bot. */
+    owner: string
+  }
+  services: Service[]
+}
+
+/** What the Worker is given: the state's store, from wrangler.jsonc, and the bot's token, a secret. */
+export type Env = { STATE: Store; DISCORD_BOT_TOKEN: string }
+
+/** The part of a Workers KV namespace the bot uses. */
+export type Store = { get(key: string, type: "json"): Promise<unknown>; put(key: string, value: string): Promise<void> }
+
+// The state is in KV rather than D1, Cloudflare's database, so an outage of D1 doesn't stop the bot
+// from reporting the services that need D1.
+const KEY = "state"
+
+export default {
+  async scheduled(_: unknown, env: Env): Promise<void> {
+    await run(config, env)
+  },
+}
+
+/** One run. The tests give it a `fetch` and a `wait` of their own. */
+export async function run(config: Config, env: Env, fetch: typeof globalThis.fetch = (...call) => globalThis.fetch(...call), wait?: (ms: number) => Promise<void>): Promise<void> {
+  const before = ((await env.STATE.get(KEY, "json")) as State | null) ?? FIRST
+  const found = await checkAll(config.services, fetch, wait)
+  const now = Date.now()
+  const state = next(before, found, config.services, now)
+  for (const { name, why } of found) if (why !== null) console.warn(`${name} is down: ${why}`)
+
+  // Discord being down stops neither the checks nor the state: a DM it didn't take stays in
+  // `unsent` for the next run, and the next run edits the message anyway.
+  const discord = new Discord(env.DISCORD_BOT_TOKEN, fetch)
+  try {
+    for (const dm of [...state.unsent]) {
+      await discord.dm(config.discord.owner, dm)
+      state.unsent.shift()
+    }
+  } catch (error) {
+    console.error("a DM wasn't sent:", error)
+  }
+  try {
+    state.message = await discord.keep(config.discord.channel, state.message, statusMessage(config.services, state, now))
+  } catch (error) {
+    console.error("the status message wasn't updated:", error)
+  }
+  await env.STATE.put(KEY, JSON.stringify(state))
+}

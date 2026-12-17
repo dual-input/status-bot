@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "dualinput-status",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-19",
+  // It answers no requests, so it has no address.
+  "workers_dev": false,
+  "preview_urls": false,
+  // Each run writes the state once, and the Workers Free plan allows 1,000 KV writes a day, so
+  // running more often than every 2 minutes would pass it. MISSED_AFTER in src/state.ts has to stay
+  // longer than a few of these, so change both together.
+  "triggers": { "crons": ["*/3 * * * *"] },
+  // Where the bot keeps what it last found. wrangler makes the namespace at the first deploy.
+  "kv_namespaces": [{ "binding": "STATE" }],
+  "observability": { "enabled": true }
+}

@@ -1,0 +1,64 @@
+// What the bot remembers from one run to the next, and what it tells its owner when that changes.
+
+import type { Found, Service } from "./check.ts"
+
+export type State = {
+  /** When the last run was, in ms, or null before the first. */
+  ran: number | null
+  /** Each service that's down, by its name, since the run that found it so, in ms. */
+  down: Record<string, { since: number }>
+  /** The DMs Discord hasn't taken yet, oldest first, which each run tries again. */
+  unsent: Dm[]
+  /** The status message's ID, or null before the first one is posted. */
+  message: string | null
+}
+
+/** A DM to the owner. A silent one makes no sound and no push. */
+export type Dm = { text: string; silent: boolean }
+
+export const FIRST: State = { ran: null, down: {}, unsent: [], message: null }
+
+/**
+ * How long a gap between two runs has to be before the owner hears of it. Cloudflare starts some
+ * runs late, so it's a few runs long: 3, at the every 3 minutes wrangler.jsonc sets.
+ */
+export const MISSED_AFTER = 10 * 60_000
+
+/** The state after a run at `now` that found `found`, with a DM added for each thing the owner should hear. */
+export function next(state: State, found: Found[], services: Service[], now: number): State {
+  const dms: Dm[] = []
+  if (state.ran !== null && now - state.ran > MISSED_AFTER) {
+    dms.push({ text: `⚠️ I didn't check anything from ${at(state.ran)} to ${at(now)}, so something was wrong with Cloudflare or with me.`, silent: false })
+  }
+
+  const down: State["down"] = {}
+  const broke: string[] = []
+  const back: string[] = []
+  for (const { name, why } of found) {
+    const before = state.down[name]
+    if (why !== null) {
+      down[name] = before ?? { since: now }
+      // The angle brackets keep Discord from adding a preview of the address.
+      if (!before) broke.push(`❌ **${name}** went down: <${services.find((s) => s.name === name)?.url}> ${why}.`)
+    } else if (before) {
+      back.push(`✅ **${name}** came back after ${lasted(now - before.since)}.`)
+    }
+  }
+  if (broke.length > 0) dms.push({ text: broke.join("\n"), silent: false })
+  if (back.length > 0) dms.push({ text: back.join("\n"), silent: true })
+  return { ...state, ran: now, down, unsent: [...state.unsent, ...dms] }
+}
+
+/** A time as Discord shows it in each reader's own time zone, such as "5:48 PM". */
+export function at(ms: number, style: "t" | "R" = "t"): string {
+  return `<t:${Math.floor(ms / 1000)}:${style}>`
+}
+
+/** A length of time in words, such as "1 minute" or "2 hours 5 minutes". */
+export function lasted(ms: number): string {
+  const minutes = Math.max(1, Math.round(ms / 60_000))
+  const count = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`
+  if (minutes < 60) return count(minutes, "minute")
+  const left = minutes % 60
+  return `${count(Math.floor(minutes / 60), "hour")}${left === 0 ? "" : ` ${count(left, "minute")}`}`
+}

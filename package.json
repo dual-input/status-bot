@@ -1,0 +1,21 @@
+{
+  "name": "status-bot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Checks your services from a Cloudflare Worker, keeps one Discord message current, and DMs you when something breaks",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "test": "tsc -p . && node --test test/*.test.ts",
+    "deploy": "npm test && wrangler deploy"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "discord-api-types": "0.38.62",
+    "typescript": "7.0.2",
+    "wrangler": "4.152.0"
+  }
+}

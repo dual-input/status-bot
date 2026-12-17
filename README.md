@@ -1,0 +1,61 @@
+# status-bot
+
+A Discord bot that checks your services every 3 minutes, keeps one message in a channel showing what works, and DMs you when something breaks.
+It runs on Cloudflare Workers' free plan, with no server to keep up.
+
+We built it for [Dual Input](https://github.com/dual-input/dualinput), a shared cockpit for MSFS 2024, and [config.ts](config.ts) holds our services.
+Use it if it suits you.
+We don't support it, and we add only what we need.
+
+## What it does
+
+- **The status message** lists each service with a check mark.
+  One that's down moves to the top, with what people can't do meanwhile and since when.
+  The bot edits the same message each time, so the channel notifies nobody.
+- **A DM** tells you what went down and what it answered, such as "answered 502", and another, with no sound, says when it came back.
+- **A failed check is tried again 20s later**, and a service counts as down only if it fails both times.
+- **A gap of more than 10 minutes between runs** is a DM too, since something was wrong with Cloudflare or with the bot.
+
+## What it can't notice
+
+- **Its own end.**
+  It tells you about a gap once it runs again, so a bot that never does says nothing, and only "Checked 3 hours ago" under the message shows it.
+- **Cloudflare being down**, while it is, since the bot runs there.
+- **Discord being down.**
+  The checks go on, and the DMs wait until Discord takes them.
+
+## Set it up
+
+You need Node 22.18 or newer, a Cloudflare account, and a Discord server you can add a bot to.
+
+1. Fork or clone this repository, and run `npm install` in it.
+2. In Discord's [Developer Portal](https://discord.com/developers/applications), make an application, and copy its application ID.
+3. Open this address with your ID in it, and add the bot to your server, where it asks to view channels and send messages:
+
+   ```text
+   https://discord.com/oauth2/authorize?client_id=<application ID>&scope=bot&permissions=3072
+   ```
+
+4. Make a text channel for the status message.
+   In its permissions, turn Send Messages off for @everyone, and on for the bot's role.
+5. Put your services in [config.ts](config.ts), with the channel's ID and your own account's.
+   Discord's Copy ID shows once Developer Mode is on, in its Advanced settings.
+6. Name the Worker in [wrangler.jsonc](wrangler.jsonc), and run `npm run deploy`, which tests the bot first.
+7. On the application's Bot page in the Developer Portal, select Reset Token and copy the token.
+   Then give it to the Worker, which takes it from your clipboard in PowerShell:
+
+   ```powershell
+   Get-Clipboard | npx wrangler secret put DISCORD_BOT_TOKEN
+   ```
+
+The message shows up within 3 minutes, or up to 15 after the first deploy, which is how long Cloudflare can take to start a new schedule ([Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/)).
+If it doesn't, `npx wrangler tail` shows what each run met.
+
+## Change it
+
+`npm test` checks the types and runs the tests, and `npm run deploy` puts a change live.
+Choose an address for each service that fails when the service does: a page that loads while its database is down tells you nothing, so our backend has a `/v1/health` that asks its database.
+
+## License
+
+[MIT](LICENSE)
