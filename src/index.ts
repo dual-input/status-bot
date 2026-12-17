@@ -40,7 +40,7 @@ export async function run(config: Config, env: Env, fetch: typeof globalThis.fet
   const found = await checkAll(config.services, fetch, wait)
   const now = Date.now()
   const state = next(before, found, now)
-  for (const { name, why } of found) if (why !== null) console.warn(`${name} is down: ${why}`)
+  for (const { name, why } of found) if (why !== null) console.warn(why === undefined ? `${name} turned the check away` : `${name} is down: ${why}`)
 
   // Discord being down stops neither the checks nor the state: a DM it didn't take stays in
   // `unsent` for the next run, and the next run edits the message anyway.

@@ -20,6 +20,7 @@ We don't support it, and we add only what we need.
 
 - **Its own end.**
   It tells you about a gap once it runs again, so a bot that never does says nothing, and only "Checked 3 hours ago" under the message shows it.
+- **A service that answers "too many requests"**, which the bot takes as no news, since it shares its addresses with other people's Workers.
 - **Cloudflare being down**, while it is, since the bot runs there.
 - **Discord being down.**
   The checks go on, and the DMs wait until Discord takes them.

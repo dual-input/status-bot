@@ -44,7 +44,10 @@ export function next(state: State, found: Found[], now: number): State {
   const back: string[] = []
   for (const { name, why } of found) {
     const before = state.down[name]
-    if (why !== null) {
+    if (why === undefined) {
+      // Nothing was learned, so the service stays as the last run left it.
+      if (before) down[name] = before
+    } else if (why !== null) {
       down[name] = before ?? { since: now }
       if (!before) broke.push(`**${name}** went down\n-# ${why.charAt(0).toUpperCase()}${why.slice(1)}`)
     } else if (before) {

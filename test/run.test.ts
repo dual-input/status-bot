@@ -126,6 +126,18 @@ test("a failure that's over 20s later tells nobody anything", async () => {
   assert.deepEqual(discord.dms, [])
 })
 
+test("a service that turns the check away for asking too often stays as it was, working or down", async () => {
+  answers["relay.example"] = [broken(429)]
+  await after(0)
+  assert.match(shown(), /^-# Everything is working/)
+  answers["relay.example"] = [broken(502)]
+  await after(3)
+  answers["relay.example"] = [broken(429)]
+  await after(3)
+  assert.match(shown(), /^\{### Relay/)
+  assert.deepEqual(discord.dms.map(({ text }) => text), ["**Relay** went down\n-# Answered 502"])
+})
+
 test("everything breaking at once is one DM, which gives each service's own reason", async () => {
   answers = { "docs.example": [ok("Not found")] }
   await after(0)
