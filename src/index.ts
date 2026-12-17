@@ -45,18 +45,21 @@ export async function run(config: Config, env: Env, fetch: typeof globalThis.fet
   // Discord being down stops neither the checks nor the state: a DM it didn't take stays in
   // `unsent` for the next run, and the next run edits the message anyway.
   const discord = new Discord(env.DISCORD_BOT_TOKEN, fetch)
-  try {
+  const tell = async () => {
     for (const dm of [...state.unsent]) {
       await discord.dm(config.discord.owner, dm)
       state.unsent.shift()
     }
-  } catch (error) {
-    console.error("a DM wasn't sent:", error)
+  }
+  const show = async () => {
+    state.message = await discord.keep(config.discord.channel, state.message, statusMessage(config.services, state, now))
   }
   try {
-    state.message = await discord.keep(config.discord.channel, state.message, statusMessage(config.services, state, now))
+    state.icons = await discord.useIcons(state.icons)
+    // Each on its own, so an owner whose DMs are closed doesn't leave the message as it was.
+    for (const done of await Promise.allSettled([tell(), show()])) if (done.status === "rejected") console.error(done.reason)
   } catch (error) {
-    console.error("the status message wasn't updated:", error)
+    console.error("the icons weren't uploaded, so nothing was sent:", error)
   }
   await env.STATE.put(KEY, JSON.stringify(state))
 }

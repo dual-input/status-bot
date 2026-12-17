@@ -10,7 +10,7 @@ We don't support it, and we add only what we need.
 ## What it does
 
 - **The status message** lists each service with a check mark.
-  One that's down moves to the top, with what people can't do meanwhile and since when.
+  One that's down gets a red card above the rest, with what people can't do meanwhile and since when.
   The bot edits the same message each time, so the channel notifies nobody.
 - **A DM** tells you what went down and what it answered, such as "answered 502", and another, with no sound, says when it came back.
 - **A failed check is tried again 20s later**, and a service counts as down only if it fails both times.
@@ -54,8 +54,9 @@ If it doesn't, `npx wrangler tail` shows what each run met.
 ## Change it
 
 `npm test` checks the types and runs the tests, and `npm run deploy` puts a change live.
+The icons are the SVGs in [icons/](icons/): after changing one, run `npm run icons`, and the bot uploads it to its application after the next deploy.
 Choose an address for each service that fails when the service does: a page that loads while its database is down tells you nothing, so our backend has a `/v1/health` that asks its database.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE), and the icons are [Lucide](https://lucide.dev)'s, under [theirs](icons/LICENSE.txt)

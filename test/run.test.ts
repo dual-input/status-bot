@@ -18,11 +18,12 @@ const MINUTE = 60_000
 
 /** What each service answers, by its host; a list answers each request in turn, its last one from then on. */
 let answers: Record<string, Array<() => Response>>
-/** Discord: the channel's messages by ID, the DMs sent, and whether it's down. */
-let discord: { messages: Map<string, Message>; dms: { text: string; silent: boolean }[]; posted: number; isDown: boolean }
+/** Discord: the channel's messages by ID, the DMs sent, whether it's down or the owner takes no DMs, and the bot's emoji. */
+let discord: { messages: Map<string, Message>; dms: { text: string; silent: boolean }[]; posted: number; isDown: boolean; takesDms: boolean; emojis: { id: string; name: string }[] }
 let stored: string | null
 
-type Message = { flags: number; components: { accent_color?: number; components: { type: number; content?: string }[] }[] }
+type Part = { content?: string; accent_color?: number; components?: Part[] }
+type Message = { flags: number; components: Part[] }
 
 const ok = (text: string) => () => new Response(text)
 const broken = (status: number) => () => new Response("", { status })
@@ -37,10 +38,18 @@ const fetch: typeof globalThis.fetch = async (input, init) => {
   }
   if (discord.isDown) return new Response("<html>", { status: 503 })
   assert.equal(new Headers(init?.headers).get("Authorization"), "Bot token")
+  if (url.pathname === "/api/v10/applications/@me") return Response.json({ id: "30" })
+  if (init?.method === "GET") return Response.json({ items: discord.emojis })
   const body = JSON.parse(String(init?.body))
+  if (url.pathname === "/api/v10/applications/30/emojis") {
+    assert.match(body.image, /^data:image\/png;base64,iVBOR/)
+    discord.emojis.push({ id: String(discord.emojis.length + 1), name: body.name })
+    return Response.json(discord.emojis.at(-1))
+  }
   const [, channel, id] = /^\/api\/v10\/channels\/([\w-]+)\/messages(?:\/([\w-]+))?$/.exec(url.pathname) ?? []
   if (url.pathname === "/api/v10/users/@me/channels") return Response.json({ id: `dm-of-${body.recipient_id}` })
   if (channel === "dm-of-20") {
+    if (!discord.takesDms) return Response.json({ code: 50007, message: "Cannot send messages to this user" }, { status: 403 })
     discord.dms.push({ text: body.content, silent: body.flags === 1 << 12 })
     return Response.json({ id: "dm" })
   }
@@ -65,11 +74,14 @@ async function after(minutes: number): Promise<void> {
   await run(config, env, fetch, async () => undefined)
 }
 
-/** The one message in the channel, as its text. */
+/** A text with each of the bot's emoji as its icon's name, such as `[works]` for `<:works_1a2b3c4d:1>`. */
+const plain = (text: string) => text.replace(/<:([a-z]+)_[0-9a-f]{8}:\d+>/g, "[$1]")
+
+/** The one message in the channel, as its text, with each card in braces. */
 function shown(): string {
   assert.equal(discord.messages.size, 1)
   const [message] = discord.messages.values()
-  return (message?.components[0]?.components ?? []).map((part) => part.content ?? "---").join("\n")
+  return (message?.components ?? []).map((part) => plain(part.components ? `{${part.components.map((inside) => inside.content).join("\n")}}` : (part.content ?? ""))).join("\n")
 }
 
 beforeEach(() => {
@@ -78,39 +90,39 @@ beforeEach(() => {
   mock.method(console, "warn", () => undefined)
   mock.method(console, "error", () => undefined)
   answers = { "relay.example": [ok("")], "docs.example": [ok("Welcome")] }
-  discord = { messages: new Map(), dms: [], posted: 0, isDown: false }
+  discord = { messages: new Map(), dms: [], posted: 0, isDown: false, takesDms: true, emojis: [] }
   stored = null
 })
 
 test("the first run posts the message, and the next ones edit it, with no DM while everything works", async () => {
   await after(0)
-  assert.equal(shown(), "### Everything is working\n✅ Relay\n✅ Docs\n-# Checked <t:1797786000:R>")
+  assert.equal(shown(), "-# Everything is working\n[works]Relay\n[works]Docs\n-# [checked]\u2009Checked <t:1797786000:R>")
   await after(3)
   assert.match(shown(), /Checked <t:1797786180:R>/)
   assert.deepEqual([discord.posted, discord.dms], [1, []])
 })
 
-test("a service that breaks moves to the top with what people can't do, and its owner hears once that it went down and silently that it's back", async () => {
+test("a service that breaks gets a red card above the rest with what people can't do, and its owner hears once that it went down and silently that it's back", async () => {
   await after(0)
   answers["relay.example"] = [broken(502)]
   await after(3)
-  assert.equal(shown(), "### ❌ Relay\nNobody can join.\n-# Down since <t:1797786180:t>\n---\n✅ Docs\n-# Checked <t:1797786180:R>")
-  assert.equal([...discord.messages.values()][0]?.components[0]?.accent_color, 0xda373c)
+  assert.equal(shown(), "{### Relay\u2002[down]\nNobody can join.\n-# Went down at <t:1797786180:t> · <t:1797786180:R>}\n[works]Docs\n-# [checked]\u2009Checked <t:1797786180:R>")
+  assert.equal([...discord.messages.values()][0]?.components[0]?.accent_color, 0xe5534b)
   await after(3)
-  assert.match(shown(), /Down since <t:1797786180:t>/)
+  assert.match(shown(), /Went down at <t:1797786180:t>/)
   answers["relay.example"] = [ok("")]
   await after(3)
-  assert.match(shown(), /^### Everything is working/)
+  assert.match(shown(), /^-# Everything is working/)
   assert.deepEqual(discord.dms, [
-    { text: "❌ **Relay** went down: <https://relay.example/ping> answered 502.", silent: false },
-    { text: "✅ **Relay** came back after 6 minutes.", silent: true },
+    { text: "**Relay** went down: <https://relay.example/ping> answered 502.", silent: false },
+    { text: "**Relay** came back after 6 minutes.", silent: true },
   ])
 })
 
 test("a failure that's over 20s later tells nobody anything", async () => {
   answers["relay.example"] = [broken(502), ok("")]
   await after(0)
-  assert.match(shown(), /^### Everything is working/)
+  assert.match(shown(), /^-# Everything is working/)
   assert.deepEqual(discord.dms, [])
 })
 
@@ -118,8 +130,8 @@ test("everything breaking at once is one DM, which gives each service's own reas
   answers = { "docs.example": [ok("Not found")] }
   await after(0)
   assert.equal(discord.dms.length, 1)
-  assert.equal(discord.dms[0]?.text, "❌ **Relay** went down: <https://relay.example/ping> didn't answer: connection refused.\n❌ **Docs** went down: <https://docs.example/> answered without `Welcome`.")
-  assert.doesNotMatch(shown(), /✅|---/)
+  assert.equal(discord.dms[0]?.text, "**Relay** went down: <https://relay.example/ping> didn't answer: connection refused.\n**Docs** went down: <https://docs.example/> answered without `Welcome`.")
+  assert.match(shown(), /^\{.*Relay[^}]*\}\n\{.*Docs[^}]*\}\n-# \[checked\]/)
 })
 
 test("a DM Discord didn't take goes out once Discord is back, and the message catches up", async () => {
@@ -131,7 +143,7 @@ test("a DM Discord didn't take goes out once Discord is back, and the message ca
   discord.isDown = false
   await after(3)
   assert.equal(discord.dms.length, 1)
-  assert.match(shown(), /^### ❌ Docs/)
+  assert.match(shown(), /^\{### Docs/)
   await after(3)
   assert.equal(discord.dms.length, 1)
 })
@@ -141,13 +153,34 @@ test("a gap in the runs longer than 10 minutes is a DM, and a late run isn't", a
   await after(9)
   assert.deepEqual(discord.dms, [])
   await after(40)
-  assert.deepEqual(discord.dms, [{ text: "⚠️ I didn't check anything from <t:1797786540:t> to <t:1797788940:t>, so something was wrong with Cloudflare or with me.", silent: false }])
+  assert.deepEqual(discord.dms, [{ text: "I didn't check anything from <t:1797786540:t> to <t:1797788940:t>, so something was wrong with Cloudflare or with me.", silent: false }])
+})
+
+test("the bot uploads its icons once, and takes the ones its application already has", async () => {
+  await after(0)
+  assert.deepEqual(discord.emojis.map(({ name }) => name.replace(/_.*/, "")), ["checked", "down", "works"])
+  await after(3)
+  stored = null
+  discord.messages.clear()
+  await after(3)
+  assert.equal(discord.emojis.length, 3)
+  assert.match(shown(), /\[works\]Relay/)
+})
+
+test("an owner who takes no DMs still gets a current message, and keeps the newest 20 DMs", async () => {
+  discord.takesDms = false
+  for (let i = 0; i < 30; i++) {
+    answers["relay.example"] = [i % 2 === 0 ? broken(500) : ok("")]
+    await after(3)
+  }
+  assert.match(shown(), /^-# Everything is working/)
+  assert.equal(JSON.parse(stored ?? "").unsent.length, 20)
 })
 
 test("a status message someone deleted is posted again", async () => {
   await after(0)
   discord.messages.clear()
   await after(3)
-  assert.match(shown(), /^### Everything is working/)
+  assert.match(shown(), /^-# Everything is working/)
   assert.equal(discord.posted, 2)
 })
