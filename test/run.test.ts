@@ -190,6 +190,32 @@ test("an owner who takes no DMs still gets a current message, and keeps the newe
   assert.equal(JSON.parse(stored ?? "").unsent.length, 20)
 })
 
+test("the history counts each day's downtime from one run to the next, and forgets days past 90", async () => {
+  const history = () => JSON.parse(stored ?? "").history
+  await after(0)
+  assert.deepEqual(history(), { from: Date.parse("2026-12-20T17:00:00Z"), down: {} })
+  answers["relay.example"] = [broken(502)]
+  await after(3)
+  assert.deepEqual(history().down, { "2026-12-20": { Relay: 0 } })
+  await after(3)
+  answers["relay.example"] = [ok("")]
+  await after(3)
+  assert.deepEqual(history().down, { "2026-12-20": { Relay: 6 * MINUTE } })
+  await after(89 * 24 * 60)
+  assert.deepEqual(Object.keys(history().down), ["2026-12-20"])
+  await after(24 * 60)
+  assert.deepEqual(history(), { from: Date.parse("2026-12-20T17:00:00Z"), down: {} })
+})
+
+test("a state an older version left gets what it lacks", async () => {
+  await after(0)
+  const { history: _, ...older } = JSON.parse(stored ?? "")
+  stored = JSON.stringify(older)
+  await after(3)
+  assert.equal(JSON.parse(stored ?? "").history.from, Date.parse("2026-12-20T17:03:00Z"))
+  assert.equal(discord.posted, 1)
+})
+
 test("a status message someone deleted is posted again", async () => {
   await after(0)
   discord.messages.clear()

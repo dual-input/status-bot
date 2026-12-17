@@ -14,7 +14,19 @@ export type State = {
   message: string | null
   /** The bot's icons, or null before they're uploaded. */
   icons: Icons | null
+  history: History
 }
+
+/** What the web page's graphs and uptimes come from. Its days are UTC's, as `2026-12-17`. */
+export type History = {
+  /** When the first run was, in ms, or null before it. */
+  from: number | null
+  /** For each of the last `DAYS` days with a service down, how long each was, in ms, by its name. */
+  down: Record<string, Record<string, number>>
+}
+
+/** How many days the history goes back, today among them. */
+export const DAYS = 90
 
 /**
  * A DM to the owner. A silent one makes no sound and no push. It carries no icon, since a phone's
@@ -22,7 +34,7 @@ export type State = {
  */
 export type Dm = { text: string; silent: boolean }
 
-export const FIRST: State = { ran: null, down: {}, unsent: [], message: null, icons: null }
+export const FIRST: State = { ran: null, down: {}, unsent: [], message: null, icons: null, history: { from: null, down: {} } }
 
 /**
  * How long a gap between two runs has to be before the owner hears of it. Cloudflare starts some
@@ -56,8 +68,28 @@ export function next(state: State, found: Found[], now: number): State {
   }
   if (broke.length > 0) dms.push({ text: broke.join("\n"), silent: false })
   if (back.length > 0) dms.push({ text: back.join("\n"), silent: true })
-  return { ...state, ran: now, down, unsent: [...state.unsent, ...dms].slice(-MOST_UNSENT) }
+  return { ...state, ran: now, down, unsent: [...state.unsent, ...dms].slice(-MOST_UNSENT), history: lengthened(state, down, now) }
 }
+
+/**
+ * The history after a run at `now` that found `down`. The time since the last run counts for each
+ * service that run left down, and one found down just now gets its day at once, with no time yet.
+ */
+function lengthened(state: State, down: State["down"], now: number): History {
+  const today = dayOf(now)
+  const oldest = dayOf(now - (DAYS - 1) * DAY_MS)
+  const days = Object.fromEntries(Object.entries(state.history.down).filter(([day]) => day >= oldest))
+  const spent = { ...days[today] }
+  for (const name of Object.keys(state.down)) spent[name] = (spent[name] ?? 0) + now - (state.ran ?? now)
+  for (const name of Object.keys(down)) spent[name] ??= 0
+  if (Object.keys(spent).length > 0) days[today] = spent
+  return { from: state.history.from ?? now, down: days }
+}
+
+export const DAY_MS = 24 * 60 * 60_000
+
+/** The day a time is in, in UTC, such as `2026-12-17`. */
+export const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 
 /** A time as Discord shows it in each reader's own time zone, such as "5:48 PM". */
 export function at(ms: number, style: "t" | "R" = "t"): string {

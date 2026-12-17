@@ -6,7 +6,7 @@ import { generateKeyPairSync, sign } from "node:crypto"
 import { test } from "node:test"
 
 import { answer, type Config } from "../src/index.ts"
-import { FIRST, type State } from "../src/state.ts"
+import { DAY_MS, dayOf, FIRST, type History, type State } from "../src/state.ts"
 
 const { publicKey, privateKey } = generateKeyPairSync("ed25519")
 
@@ -34,7 +34,7 @@ async function text(response: Response): Promise<string> {
 test("the page lists what works, and how long ago the last run was", async () => {
   const page = await ask({ ...FIRST, ran: Date.now() - 2 * MINUTE }, "/")
   assert.equal(page.headers.get("Content-Type"), "text/html; charset=utf-8")
-  assert.equal(await text(page), "[beat]Our status Everything is working [works]Relay [works]Docs [checked] Checked 2 minutes ago Docs")
+  assert.equal(await text(page), "[beat]Our status Everything is working [works]Relay 100% uptime [works]Docs 100% uptime 90 days ago Today [checked] Checked 2 minutes ago Docs")
 })
 
 test("a service that's down has a card above the rest, its words are escaped, and its time is one the visitor's browser can read", async () => {
@@ -43,8 +43,30 @@ test("a service that's down has a card above the rest, its words are escaped, an
   const body = await page.clone().text()
   assert.match(body, /<time datetime="2026-12-20T16:48:00.000Z">16:48 UTC<\/time>/)
   assert.match(body, /href="https:\/\/docs\.example\/\?a=1&amp;b=2"/)
-  assert.match(await text(page), /^\[beat\]Our status Relay \[down\] Joining isn't possible &lt;yet>\. Down since 16:48 UTC · .* \[works\]Docs/)
+  assert.match(await text(page), /^\[beat\]Our status Relay \[down\] \S+ uptime Joining isn't possible &lt;yet>\. Down since 16:48 UTC · .* \[works\]Docs/)
   assert.doesNotMatch(body, /Everything is working/)
+})
+
+test("the graph has a bar for each of 90 days: gray before the bot's first, green, amber, and red at an hour", async () => {
+  const day = (ago: number) => dayOf(Date.now() - ago * DAY_MS)
+  const history: History = { from: Date.now() - 9 * DAY_MS, down: { [day(3)]: { Relay: 12 * MINUTE }, [day(1)]: { Relay: 60 * MINUTE, Docs: 0 } } }
+  const body = await (await ask({ ...FIRST, ran: Date.now(), history }, "/")).text()
+  const [relay, docs] = [...body.matchAll(/<div class="graph"[^>]*>(.*?)<\/div>/g)].map(([graph]) => graph)
+  const kinds = (graph = "") => [...graph.matchAll(/<i(?: class="(\w+)")?/g)].map(([, kind]) => kind ?? "works")
+  assert.deepEqual(kinds(relay), [...Array(80).fill("none"), ...Array(6).fill("works"), "some", "works", "long", "works"])
+  assert.deepEqual(kinds(docs).slice(-3), ["works", "some", "works"])
+  assert.match(relay ?? "", /aria-label="Down on 2 of the last 90 days"/)
+  assert.match(relay ?? "", /title="\w{3} \d+: down for 12 minutes"/)
+})
+
+test("the uptime covers the time the bot has watched, counts a service still down, and rounds down", async () => {
+  const now = Date.now()
+  const uptimes = async (state: Partial<State>) => [...(await (await ask({ ...FIRST, ran: now, ...state }, "/")).text()).matchAll(/([\d.]+)% uptime/g)].map(([, share]) => share)
+  const today = dayOf(now)
+  // Ten days watched, or 14,400 minutes: 143 of them down is just under 1%, and 1 alone isn't 100%.
+  const from = now - 10 * DAY_MS
+  assert.deepEqual(await uptimes({ history: { from, down: { [today]: { Relay: 143 * MINUTE, Docs: MINUTE } } } }), ["99", "99.99"])
+  assert.deepEqual(await uptimes({ ran: now - 143 * MINUTE, down: { Relay: { since: now - 143 * MINUTE } }, history: { from, down: {} } }), ["99", "100"])
 })
 
 test("before the first run the page says so, and any other address is a 404", async () => {

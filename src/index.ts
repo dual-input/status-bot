@@ -51,7 +51,8 @@ export async function answer(config: Config, env: Env, request: Request): Promis
   return new Response(statusPage(config.page, config.services, { ...state, ran: state.ran }, Date.now()), { headers: { "Content-Type": "text/html; charset=utf-8" } })
 }
 
-const held = async (env: Env) => ((await env.STATE.get(KEY, "json")) as State | null) ?? FIRST
+/** The state the last run left, with the first one's value for anything an older version of the bot didn't keep. */
+const held = async (env: Env): Promise<State> => ({ ...FIRST, ...((await env.STATE.get(KEY, "json")) as Partial<State> | null) })
 
 /** One run. The tests give it a `fetch` and a `wait` of their own. */
 export async function run(config: Config, env: Env, fetch: typeof globalThis.fetch = (...call) => globalThis.fetch(...call), wait?: (ms: number) => Promise<void>): Promise<void> {
