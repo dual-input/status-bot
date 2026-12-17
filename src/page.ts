@@ -73,9 +73,10 @@ function uptime(name: string, { history, down, ran }: State & { ran: number }, n
 /** A day with a service down for this long or longer is red, and one with less is amber. */
 const LONG_MS = 60 * 60_000
 
-/** A bar's width and the gap after it, in units of the graph's own box, which stretches to the page. */
-const BAR = 3.5
-const GAP = 1.5
+/** A bar's share of its day's width, the rest of which is the gap after it. The last day has no gap, so the graph ends where its card's text does. */
+const BAR = 0.7
+/** The width of a day, in percent of the graph's, so the bars stretch with the page and their corners, in pixels, keep their shape. */
+const DAY = 100 / (DAYS - 1 + BAR)
 
 /**
  * A bar for each of the last `DAYS` days, today's at the right: green, amber, red, or gray for one with
@@ -94,9 +95,9 @@ function graph(name: string, history: History, now: number): string {
     const said = [down !== undefined && `down for ${lasted(down)}`, missed > 0 && `no checks for ${lasted(missed)}`].filter(Boolean).join(", ")
     const date = new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })
     const kind = down !== undefined ? (down < LONG_MS ? "some" : "long") : unseen ? "none" : "fine"
-    return `<rect class="${kind}" x="${i * (BAR + GAP)}" width="${BAR}" height="1">${said && `<title>${date}: ${said}</title>`}</rect>`
+    return `<rect class="${kind}" x="${(i * DAY).toFixed(3)}%" width="${(BAR * DAY).toFixed(3)}%" height="100%" rx="2">${said && `<title>${date}: ${said}</title>`}</rect>`
   })
-  return `<svg class="graph" viewBox="0 0 ${DAYS * (BAR + GAP) - GAP} 1" preserveAspectRatio="none" role="img" aria-label="Down on ${bad} of the last ${DAYS} days">${bars.join("")}</svg>`
+  return `<svg class="graph" role="img" aria-label="Down on ${bad} of the last ${DAYS} days">${bars.join("")}</svg>`
 }
 /** A time of day, in UTC until the page's script puts it in the visitor's time zone. */
 function time(ms: number): string {
