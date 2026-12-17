@@ -6,8 +6,7 @@ import type { Config } from "./src/index.ts"
 
 export const config: Config = {
   discord: {
-    // TODO: name the #status channel once it's made.
-    channel: "",
+    channel: "1583109558312767489",
     owner: "222839244618596352",
   },
   services: [
