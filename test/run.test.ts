@@ -193,7 +193,7 @@ test("an owner who takes no DMs still gets a current message, and keeps the newe
 test("the history counts each day's downtime from one run to the next, and forgets days past 90", async () => {
   const history = () => JSON.parse(stored ?? "").history
   await after(0)
-  assert.deepEqual(history(), { from: Date.parse("2026-12-20T17:00:00Z"), down: {} })
+  assert.deepEqual(history(), { from: Date.parse("2026-12-20T17:00:00Z"), down: {}, missed: {} })
   answers["relay.example"] = [broken(502)]
   await after(3)
   assert.deepEqual(history().down, { "2026-12-20": { Relay: 0 } })
@@ -204,7 +204,19 @@ test("the history counts each day's downtime from one run to the next, and forge
   await after(89 * 24 * 60)
   assert.deepEqual(Object.keys(history().down), ["2026-12-20"])
   await after(24 * 60)
-  assert.deepEqual(history(), { from: Date.parse("2026-12-20T17:00:00Z"), down: {} })
+  assert.deepEqual(history().down, {})
+  assert.equal(Object.keys(history().missed).length, 90)
+})
+
+test("a gap in the runs counts as neither up nor down, on each day it covers", async () => {
+  const history = () => JSON.parse(stored ?? "").history
+  answers["relay.example"] = [broken(502)]
+  await after(0)
+  await after(120)
+  assert.deepEqual([history().down, history().missed], [{ "2026-12-20": { Relay: 0 } }, { "2026-12-20": 120 * MINUTE }])
+  // From 19:00 on the 20th to 01:00 on the 22nd: 5 hours, a whole day, and 1 hour.
+  await after(30 * 60)
+  assert.deepEqual(history().missed, { "2026-12-20": 420 * MINUTE, "2026-12-21": 1440 * MINUTE, "2026-12-22": 60 * MINUTE })
 })
 
 test("a state an older version left gets what it lacks", async () => {

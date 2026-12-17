@@ -4,7 +4,7 @@
 // they pick.
 
 import type { Service } from "./check.ts"
-import { DAY_MS, DAYS, dayOf, type History, lasted, type State } from "./state.ts"
+import { DAY_MS, DAYS, dayOf, type History, lasted, MISSED_AFTER, type State } from "./state.ts"
 
 export type Page = {
   /** What the page is called, in its tab and at its top. */
@@ -54,13 +54,18 @@ ${working.length === 0 ? "" : `<ul class="card">${working.map(({ name }) => `<li
 
 /**
  * How much of the last `DAYS` days a service was up, or of the time since the bot's first run if that's
- * shorter. It's rounded down, so only a service that was never down shows 100%.
+ * shorter, leaving out the time nothing was checked. It's rounded down, so only a service that was
+ * never down shows 100%.
  */
 function uptime(name: string, { history, down, ran }: State & { ran: number }, now: number): string {
-  const watched = now - Math.max(history.from ?? now, Date.parse(dayOf(now - (DAYS - 1) * DAY_MS)))
-  const past = Object.values(history.down).reduce((ms, day) => ms + (day[name] ?? 0), 0)
-  // The history ends at the last run, and a service that run left down is down until the next.
-  const spent = past + (down[name] ? now - ran : 0)
+  const sum = (times: number[]) => times.reduce((all, ms) => all + ms, 0)
+  // The history ends at the last run, and a service that run left down is down until the next, unless
+  // the next is late enough to be a gap.
+  const since = now - ran
+  const gap = since > MISSED_AFTER
+  const start = Math.max(history.from ?? now, Date.parse(dayOf(now - (DAYS - 1) * DAY_MS)))
+  const watched = now - start - sum(Object.values(history.missed)) - (gap ? since : 0)
+  const spent = sum(Object.values(history.down).map((day) => day[name] ?? 0)) + (down[name] && !gap ? since : 0)
   const share = watched > 0 ? Math.max(0, 1 - spent / watched) : 1
   return `<span class="up">${Math.floor(share * 10_000) / 100}% uptime</span>`
 }
@@ -68,23 +73,31 @@ function uptime(name: string, { history, down, ran }: State & { ran: number }, n
 /** A day with a service down for this long or longer is red, and one with less is amber. */
 const LONG_MS = 60 * 60_000
 
-/** A bar for each of the last `DAYS` days, today's at the right: green, amber, red, or gray before the bot's first day. */
+/** A bar's width and the gap after it, in units of the graph's own box, which stretches to the page. */
+const BAR = 3.5
+const GAP = 1.5
+
+/**
+ * A bar for each of the last `DAYS` days, today's at the right: green, amber, red, or gray for one with
+ * no checks, as before the bot's first day. It's SVG, since a browser rounds the edges of HTML's boxes
+ * to whole pixels, which made some bars wider than others at some scales.
+ */
 function graph(name: string, history: History, now: number): string {
   let bad = 0
   const bars = Array.from({ length: DAYS }, (_, i) => {
     const ms = now - (DAYS - 1 - i) * DAY_MS
     const day = dayOf(ms)
     const down = history.down[day]?.[name]
-    if (down !== undefined) {
-      bad++
-      const said = new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })
-      return `<i class="${down < LONG_MS ? "some" : "long"}" title="${said}: down for ${lasted(down)}"></i>`
-    }
-    return history.from === null || day < dayOf(history.from) ? '<i class="none"></i>' : "<i></i>"
+    const missed = history.missed[day] ?? 0
+    const unseen = history.from === null || day < dayOf(history.from) || missed >= DAY_MS
+    if (down !== undefined) bad++
+    const said = [down !== undefined && `down for ${lasted(down)}`, missed > 0 && `no checks for ${lasted(missed)}`].filter(Boolean).join(", ")
+    const date = new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })
+    const kind = down !== undefined ? (down < LONG_MS ? "some" : "long") : unseen ? "none" : "fine"
+    return `<rect class="${kind}" x="${i * (BAR + GAP)}" width="${BAR}" height="1">${said && `<title>${date}: ${said}</title>`}</rect>`
   })
-  return `<div class="graph" role="img" aria-label="Down on ${bad} of the last ${DAYS} days">${bars.join("")}</div>`
+  return `<svg class="graph" viewBox="0 0 ${DAYS * (BAR + GAP) - GAP} 1" preserveAspectRatio="none" role="img" aria-label="Down on ${bad} of the last ${DAYS} days">${bars.join("")}</svg>`
 }
-
 /** A time of day, in UTC until the page's script puts it in the visitor's time zone. */
 function time(ms: number): string {
   const iso = new Date(ms).toISOString()
@@ -150,14 +163,12 @@ ul { padding: 0; list-style: none; }
 li { padding: 12px 18px 15px; }
 li div:first-child { display: flex; align-items: center; gap: 12px; }
 li + li { border-top: 1px solid var(--line); }
-.graph { display: flex; gap: 2px; height: 22px; margin-top: 9px; }
-.graph i { flex: 1; border-radius: 1px; background: var(--works); opacity: 0.8; }
-.graph i:hover { opacity: 1; }
-.graph .none { background: var(--line); opacity: 1; }
-.graph .some { background: var(--some); opacity: 1; }
-.graph .long { background: var(--down); opacity: 1; }
+.graph { display: block; width: 100%; height: 22px; margin-top: 9px; stroke: none; }
+.fine { fill: var(--works); opacity: 0.8; }
+.none { fill: var(--line); }
+.some { fill: var(--some); }
+.long { fill: var(--down); }
 .span { display: flex; justify-content: space-between; margin-top: -4px; padding: 0 19px; color: var(--muted); font-size: 12px; line-height: 18px; }
-@media (max-width: 480px) { .graph { gap: 1px; } .graph i { border-radius: 0; } }
 .ran { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 20px; color: var(--muted); font-size: 13px; line-height: 18px; }
 footer { display: flex; align-items: center; justify-content: space-between; margin-top: auto; padding-bottom: 24px; color: var(--muted); font-size: 13px; line-height: 18px; }
 nav { display: flex; gap: 18px; }

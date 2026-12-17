@@ -23,6 +23,8 @@ export type History = {
   from: number | null
   /** For each of the last `DAYS` days with a service down, how long each was, in ms, by its name. */
   down: Record<string, Record<string, number>>
+  /** For each of those days with a gap in the runs, how long nothing was checked, in ms. Nobody knows what was up in it, so it counts as neither. */
+  missed: Record<string, number>
 }
 
 /** How many days the history goes back, today among them. */
@@ -34,7 +36,7 @@ export const DAYS = 90
  */
 export type Dm = { text: string; silent: boolean }
 
-export const FIRST: State = { ran: null, down: {}, unsent: [], message: null, icons: null, history: { from: null, down: {} } }
+export const FIRST: State = { ran: null, down: {}, unsent: [], message: null, icons: null, history: { from: null, down: {}, missed: {} } }
 
 /**
  * How long a gap between two runs has to be before the owner hears of it. Cloudflare starts some
@@ -72,20 +74,33 @@ export function next(state: State, found: Found[], now: number): State {
 }
 
 /**
- * The history after a run at `now` that found `down`. The time since the last run counts for each
- * service that run left down, and one found down just now gets its day at once, with no time yet.
+ * The history after a run at `now` that found `down`. The time since the last run counts as down for
+ * each service that run left down, unless it's a gap, when nothing was checked. A service found down
+ * just now gets its day at once, with no time yet.
  */
 function lengthened(state: State, down: State["down"], now: number): History {
   const today = dayOf(now)
   const oldest = dayOf(now - (DAYS - 1) * DAY_MS)
-  const days = Object.fromEntries(Object.entries(state.history.down).filter(([day]) => day >= oldest))
+  const kept = <T>(days: Record<string, T>) => Object.fromEntries(Object.entries(days).filter(([day]) => day >= oldest))
+  const days = kept(state.history.down)
+  const missed = kept(state.history.missed)
   const spent = { ...days[today] }
-  for (const name of Object.keys(state.down)) spent[name] = (spent[name] ?? 0) + now - (state.ran ?? now)
+  const last = state.ran ?? now
+  if (now - last > MISSED_AFTER) {
+    // Each day of the gap gets its own part of it, up to the midnight that ends the day.
+    for (let from = Math.max(last, Date.parse(oldest)); from < now; ) {
+      const day = dayOf(from)
+      const to = Math.min(now, Date.parse(day) + DAY_MS)
+      missed[day] = (missed[day] ?? 0) + to - from
+      from = to
+    }
+  } else {
+    for (const name of Object.keys(state.down)) spent[name] = (spent[name] ?? 0) + now - last
+  }
   for (const name of Object.keys(down)) spent[name] ??= 0
   if (Object.keys(spent).length > 0) days[today] = spent
-  return { from: state.history.from ?? now, down: days }
+  return { from: state.history.from ?? now, down: days, missed }
 }
-
 export const DAY_MS = 24 * 60 * 60_000
 
 /** The day a time is in, in UTC, such as `2026-12-17`. */

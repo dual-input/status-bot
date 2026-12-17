@@ -28,7 +28,7 @@ const ask = (state: State | null, path: string, init?: RequestInit) =>
 /** The page's text, with each icon as its name, such as `[works]`. */
 async function text(response: Response): Promise<string> {
   const body = (await response.text()).replace(/[\s\S]*<main>/, "").replace(/<script>[\s\S]*/, "")
-  return body.replace(/<svg class="(\w+)"[\s\S]*?<\/svg>/g, "[$1]").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
+  return body.replace(/<svg class="graph"[\s\S]*?<\/svg>/g, "").replace(/<svg class="(\w+)"[\s\S]*?<\/svg>/g, "[$1]").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
 }
 
 test("the page lists what works, and how long ago the last run was", async () => {
@@ -47,26 +47,31 @@ test("a service that's down has a card above the rest, its words are escaped, an
   assert.doesNotMatch(body, /Everything is working/)
 })
 
-test("the graph has a bar for each of 90 days: gray before the bot's first, green, amber, and red at an hour", async () => {
+test("the graph has a bar for each of 90 days: gray before the bot's first and with no checks, green, amber, and red at an hour", async () => {
   const day = (ago: number) => dayOf(Date.now() - ago * DAY_MS)
-  const history: History = { from: Date.now() - 9 * DAY_MS, down: { [day(3)]: { Relay: 12 * MINUTE }, [day(1)]: { Relay: 60 * MINUTE, Docs: 0 } } }
+  const history: History = { from: Date.now() - 9 * DAY_MS, down: { [day(3)]: { Relay: 12 * MINUTE }, [day(1)]: { Relay: 60 * MINUTE, Docs: 0 } }, missed: { [day(5)]: DAY_MS, [day(1)]: 120 * MINUTE } }
   const body = await (await ask({ ...FIRST, ran: Date.now(), history }, "/")).text()
-  const [relay, docs] = [...body.matchAll(/<div class="graph"[^>]*>(.*?)<\/div>/g)].map(([graph]) => graph)
-  const kinds = (graph = "") => [...graph.matchAll(/<i(?: class="(\w+)")?/g)].map(([, kind]) => kind ?? "works")
-  assert.deepEqual(kinds(relay), [...Array(80).fill("none"), ...Array(6).fill("works"), "some", "works", "long", "works"])
-  assert.deepEqual(kinds(docs).slice(-3), ["works", "some", "works"])
+  const [relay, docs] = [...body.matchAll(/<svg class="graph"[^>]*>(.*?)<\/svg>/g)].map(([graph]) => graph)
+  const kinds = (graph = "") => [...graph.matchAll(/<rect class="(\w+)"/g)].map(([, kind]) => kind)
+  assert.deepEqual(kinds(relay), [...Array(80).fill("none"), ...Array(4).fill("fine"), "none", "fine", "some", "fine", "long", "fine"])
+  assert.deepEqual(kinds(docs).slice(-3), ["fine", "some", "fine"])
+  assert.match(relay ?? "", /<title>\w{3} \d+: down for 1 hour, no checks for 2 hours<\/title>/)
   assert.match(relay ?? "", /aria-label="Down on 2 of the last 90 days"/)
-  assert.match(relay ?? "", /title="\w{3} \d+: down for 12 minutes"/)
+  assert.match(relay ?? "", /<title>\w{3} \d+: down for 12 minutes<\/title>/)
 })
 
-test("the uptime covers the time the bot has watched, counts a service still down, and rounds down", async () => {
+test("the uptime covers the time the bot has watched, counts a service still down, leaves out gaps, and rounds down", async () => {
   const now = Date.now()
   const uptimes = async (state: Partial<State>) => [...(await (await ask({ ...FIRST, ran: now, ...state }, "/")).text()).matchAll(/([\d.]+)% uptime/g)].map(([, share]) => share)
   const today = dayOf(now)
   // Ten days watched, or 14,400 minutes: 143 of them down is just under 1%, and 1 alone isn't 100%.
   const from = now - 10 * DAY_MS
-  assert.deepEqual(await uptimes({ history: { from, down: { [today]: { Relay: 143 * MINUTE, Docs: MINUTE } } } }), ["99", "99.99"])
-  assert.deepEqual(await uptimes({ ran: now - 143 * MINUTE, down: { Relay: { since: now - 143 * MINUTE } }, history: { from, down: {} } }), ["99", "100"])
+  assert.deepEqual(await uptimes({ history: { from, down: { [today]: { Relay: 143 * MINUTE, Docs: MINUTE } }, missed: {} } }), ["99", "99.99"])
+  assert.deepEqual(await uptimes({ ran: now - 9 * MINUTE, down: { Relay: { since: now - 9 * MINUTE } }, history: { from: now - 910 * MINUTE, down: {}, missed: {} } }), ["99.01", "100"])
+  // A gap of 5 of the 10 days leaves 7,200 minutes, of which 143 are under 2%, and a run that's hours late adds none.
+  const missed = { [dayOf(now - DAY_MS)]: 5 * DAY_MS }
+  assert.deepEqual(await uptimes({ history: { from, down: { [today]: { Relay: 143 * MINUTE } }, missed } }), ["98.01", "100"])
+  assert.deepEqual(await uptimes({ ran: now - 300 * MINUTE, down: { Relay: { since: now - 301 * MINUTE } }, history: { from, down: {}, missed: {} } }), ["100", "100"])
 })
 
 test("before the first run the page says so, and any other address is a 404", async () => {

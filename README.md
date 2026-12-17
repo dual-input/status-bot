@@ -14,6 +14,7 @@ We don't support it, and we add only what we need.
   The bot edits the same message each time, so the channel notifies nobody.
 - **The web page** shows the same, in the visitor's system theme or the one they pick, and asks for itself again each minute.
   It also draws each service's last 90 days, from the bot's first: green, amber for a day with under an hour down, and red for more.
+  A gap in the checks counts as neither up nor down: the uptime leaves it out, pointing at its day says how long it was, and a day with no checks at all is gray.
   Dual Input's is at [status.dualinput.app](https://status.dualinput.app).
 - **A DM** tells you what went down and what it answered, such as "answered 502", and another, with no sound, says when it came back.
 - **A failed check is tried again 20s later**, and a service counts as down only if it fails both times.
