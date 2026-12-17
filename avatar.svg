@@ -1,0 +1,7 @@
+<!-- The bot's picture on Discord, in the line and colors of Dual Input's own icon. Discord takes a PNG, so draw this one at 1024px. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256">
+<rect width="256" height="256" fill="#0a0a0a"/>
+<g transform="translate(47.36 47.36) scale(5.04)">
+<path d="M4 16H9L13 6.5L19 25.5L23 16H28" fill="none" stroke="#74d4ff" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</svg>
