@@ -34,7 +34,7 @@ async function text(response: Response): Promise<string> {
 test("the page lists what works, and how long ago the last run was", async () => {
   const page = await ask({ ...FIRST, ran: Date.now() - 2 * MINUTE }, "/")
   assert.equal(page.headers.get("Content-Type"), "text/html; charset=utf-8")
-  assert.equal(await text(page), "[beat]Our status Everything is working [works]Relay 100% uptime [works]Docs 100% uptime 90 days ago Today [checked] Checked 2 minutes ago Docs")
+  assert.equal(await text(page), "[beat]Our status Everything is working [works]Relay 100% uptime [works]Docs 100% uptime 90 days ago Today [checked]Checked 2 minutes ago Docs [theme] [theme] [theme]")
 })
 
 test("a service that's down has a card above the rest, its words are escaped, and its time is one the visitor's browser can read", async () => {

@@ -1,6 +1,7 @@
 // The web page, which shows what the last run found, as the status message on Discord does: a card for
-// each service that's down above the list of those that work. It's one document with no script but the
-// line that puts a time in the visitor's own time zone, and it asks for itself again each minute.
+// each service that's down above the list of those that work. It's one document, which asks for itself
+// again each minute, and its script only puts a time in the visitor's own time zone and keeps the theme
+// they pick.
 
 import type { Service } from "./check.ts"
 import { DAY_MS, DAYS, dayOf, type History, lasted, type State } from "./state.ts"
@@ -30,6 +31,7 @@ export function statusPage(page: Page, services: Service[], state: State & { ran
 <title>${safe(page.title)}</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon.png">
+<script>try { document.documentElement.dataset.theme = localStorage.theme ?? "system" } catch {}</script>
 <style>${STYLE}</style>
 </head>
 <body>
@@ -38,9 +40,13 @@ export function statusPage(page: Page, services: Service[], state: State & { ran
 ${down.length === 0 ? "<h1>Everything is working</h1>" : cards.join("\n")}
 ${working.length === 0 ? "" : `<ul class="card">${working.map(({ name }) => `<li><div>${CHECK}${safe(name)}${uptime(name, state, now)}</div>${graph(name, state.history, now)}</li>`).join("")}</ul>`}
 <p class="span"><span>${DAYS} days ago</span><span>Today</span></p>
-<footer>${CLOCK}<span>Checked ${lasted(now - state.ran)} ago</span><nav>${page.links.map(({ name, url }) => `<a href="${safe(url)}">${safe(name)}</a>`).join("")}</nav></footer>
+<p class="ran">${CLOCK}Checked ${lasted(now - state.ran)} ago</p>
 </main>
-<script>for (const t of document.querySelectorAll("time")) t.textContent = new Date(t.dateTime).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })</script>
+<footer>
+<nav>${page.links.map(({ name, url }) => `<a href="${safe(url)}">${safe(name)}</a>`).join("")}</nav>
+<div class="themes" role="group" aria-label="Theme">${THEMES}</div>
+</footer>
+<script>${SCRIPT}</script>
 </body>
 </html>
 `
@@ -96,19 +102,48 @@ const CLOCK = icon("checked", "1 1 22 22", 14, '<circle cx="12" cy="12" r="10"/>
 /** The heartbeat of public/icon.svg, with no tile, since the tile's black vanishes into the dark page. */
 const BEAT = icon("beat", "1.9 4.4 28.2 23.2", 26, '<path d="M4 16H9L13 6.5L19 25.5L23 16H28"/>')
 
-/** Dual Input's colors, dark and light, and its typeface. */
+/** The theme switch's buttons: the system's theme, light, and dark. */
+const THEMES = [
+  ["system", '<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8M12 17v4"/>'],
+  ["light", '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>'],
+  ["dark", '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>'],
+]
+  .map(([theme, paths]) => `<button type="button" value="${theme}" title="${theme?.charAt(0).toUpperCase()}${theme?.slice(1)}">${icon("theme", "0 0 24 24", 15, paths ?? "")}</button>`)
+  .join("")
+
+/** The times, then the theme switch, so a browser that keeps nothing for a page still gets its times. */
+const SCRIPT = `
+for (const t of document.querySelectorAll("time")) t.textContent = new Date(t.dateTime).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+const root = document.documentElement, buttons = document.querySelectorAll(".themes button")
+const show = () => { for (const b of buttons) b.setAttribute("aria-pressed", String(b.value === (root.dataset.theme ?? "system"))) }
+for (const b of buttons) b.onclick = () => { root.dataset.theme = b.value; show(); localStorage.theme = b.value }
+show()
+`
+
+/** Dual Input's colors, light and dark, and its typeface. */
 const STYLE = `
 @font-face { font-family: Geist; font-weight: 100 900; src: url("/geist.woff2") format("woff2"); }
-:root { --page: #0a0a0a; --text: #fafafa; --card: #171717; --line: rgba(255, 255, 255, 0.1); --muted: #a1a1a1; --main: #74d4ff; --works: #6fd58d; --some: #f1be4d; --down: #ea7977; }
-@media (prefers-color-scheme: light) {
-  :root { --page: #ffffff; --text: #0a0a0a; --card: #ffffff; --line: rgba(0, 0, 0, 0.1); --muted: #737373; --main: #0369a1; --works: #15803d; --some: #d97706; --down: #dc2626; }
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#ffffff, #0a0a0a);
+  --text: light-dark(#0a0a0a, #fafafa);
+  --card: light-dark(#ffffff, #171717);
+  --line: light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.1));
+  --muted: light-dark(#737373, #a1a1a1);
+  --main: light-dark(#0369a1, #74d4ff);
+  --works: light-dark(#15803d, #6fd58d);
+  --some: light-dark(#d97706, #f1be4d);
+  --down: light-dark(#dc2626, #ea7977);
 }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 * { box-sizing: border-box; margin: 0; }
-body { background: var(--page); color: var(--text); font: 400 15px/23px Geist, system-ui, sans-serif; }
-main { max-width: 620px; margin: 0 auto; padding: clamp(28px, 9vh, 88px) 20px 40px; }
+body { display: flex; flex-direction: column; min-height: 100dvh; background: var(--page); color: var(--text); font: 400 15px/23px Geist, system-ui, sans-serif; }
+main, footer { width: 100%; max-width: 660px; margin: 0 auto; padding: 0 20px; }
+main { padding-top: clamp(28px, 9vh, 88px); padding-bottom: 48px; }
 svg { flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-header { display: flex; align-items: center; gap: 11px; margin-bottom: 30px; font-weight: 600; }
-h1 { margin-bottom: 18px; font-size: 28px; font-weight: 600; line-height: 36px; letter-spacing: -0.02em; }
+header { display: flex; align-items: center; justify-content: center; gap: 11px; margin-bottom: 26px; font-weight: 600; }
+h1 { margin-bottom: 24px; text-align: center; font-size: 28px; font-weight: 600; line-height: 36px; letter-spacing: -0.02em; }
 h2 { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; line-height: 24px; }
 small { display: block; margin-top: 6px; color: var(--muted); font-size: 13px; line-height: 18px; }
 ul { padding: 0; list-style: none; }
@@ -123,8 +158,14 @@ li + li { border-top: 1px solid var(--line); }
 .graph .long { background: var(--down); opacity: 1; }
 .span { display: flex; justify-content: space-between; margin-top: -4px; padding: 0 19px; color: var(--muted); font-size: 12px; line-height: 18px; }
 @media (max-width: 480px) { .graph { gap: 1px; } .graph i { border-radius: 0; } }
-footer { display: flex; align-items: center; gap: 8px; margin-top: 18px; color: var(--muted); font-size: 13px; line-height: 18px; white-space: nowrap; }
-nav { display: flex; gap: 16px; margin-left: auto; }
+.ran { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 20px; color: var(--muted); font-size: 13px; line-height: 18px; }
+footer { display: flex; align-items: center; justify-content: space-between; margin-top: auto; padding-bottom: 24px; color: var(--muted); font-size: 13px; line-height: 18px; }
+nav { display: flex; gap: 18px; }
+.themes { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; }
+button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 999px; background: none; color: inherit; cursor: pointer; }
+button:hover { color: var(--text); }
+button[aria-pressed="true"] { background: var(--line); color: var(--text); }
+:focus-visible { outline: 2px solid var(--main); outline-offset: 2px; }
 a { color: inherit; text-decoration: none; }
 a:hover { color: var(--text); }
 .card { margin-bottom: 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }

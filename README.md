@@ -12,7 +12,7 @@ We don't support it, and we add only what we need.
 - **The status message** lists each service with a check mark.
   One that's down gets a red card above the rest, with what people can't do meanwhile and since when.
   The bot edits the same message each time, so the channel notifies nobody.
-- **The web page** shows the same, in the visitor's light or dark theme, and asks for itself again each minute.
+- **The web page** shows the same, in the visitor's system theme or the one they pick, and asks for itself again each minute.
   It also draws each service's last 90 days, from the bot's first: green, amber for a day with under an hour down, and red for more.
   Dual Input's is at [status.dualinput.app](https://status.dualinput.app).
 - **A DM** tells you what went down and what it answered, such as "answered 502", and another, with no sound, says when it came back.
