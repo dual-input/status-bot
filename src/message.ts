@@ -9,7 +9,7 @@
 import type { APIContainerComponent, APITextDisplayComponent, RESTPostAPIChannelMessageJSONBody } from "discord-api-types/v10"
 
 import type { Service } from "./check.ts"
-import { at, type State } from "./state.ts"
+import { at, lasted, type State } from "./state.ts"
 
 // Discord's numbers for the parts used here. discord-api-types has them as enums, whose values
 // would come with the whole package, so only its types are imported.
@@ -32,7 +32,7 @@ export function statusMessage(services: Service[], state: State, now: number): R
     (s): APIContainerComponent => ({
       type: CONTAINER,
       accent_color: RED,
-      components: [text(`### ${s.name}${EN_SPACE}:down:\n${s.down}\n-# ${wentDown(state.down[s.name]?.since ?? now)}`)],
+      components: [text(`### ${s.name}${EN_SPACE}:down:\n${s.down}\n-# ${downSince(state.down[s.name]?.since ?? now, now)}`)],
     }),
   )
   return {
@@ -49,7 +49,8 @@ export function statusMessage(services: Service[], state: State, now: number): R
   }
 }
 
-// Discord keeps "14 minutes ago" current by itself.
-const wentDown = (since: number) => `Went down at ${at(since)} · ${at(since, "R")}`
+// The bot writes how long it's been, and each run brings it up to date: a time that Discord keeps
+// current always reads "14 minutes ago", which "Down since" can't take.
+const downSince = (since: number, now: number) => `Down since ${at(since)} · ${lasted(now - since)}`
 
 const text = (content: string): APITextDisplayComponent => ({ type: TEXT, content })

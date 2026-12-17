@@ -3,7 +3,7 @@
 export type Service = {
   /** What people call it, which Discord shows. */
   name: string
-  /** What people can't do while it's down, which Discord shows under its name. */
+  /** What isn't possible while it's down, which Discord shows under its name to everyone, whether they need the service or not. */
   down: string
   /** An address that answers a GET only when the service works, such as one that asks its database. */
   url: string

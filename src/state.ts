@@ -1,6 +1,6 @@
 // What the bot remembers from one run to the next, and what it tells its owner when that changes.
 
-import type { Found, Service } from "./check.ts"
+import type { Found } from "./check.ts"
 import type { Icons } from "./discord.ts"
 
 export type State = {
@@ -33,10 +33,10 @@ export const MISSED_AFTER = 10 * 60_000
 const MOST_UNSENT = 20
 
 /** The state after a run at `now` that found `found`, with a DM added for each thing the owner should hear. */
-export function next(state: State, found: Found[], services: Service[], now: number): State {
+export function next(state: State, found: Found[], now: number): State {
   const dms: Dm[] = []
   if (state.ran !== null && now - state.ran > MISSED_AFTER) {
-    dms.push({ text: `I didn't check anything from ${at(state.ran)} to ${at(now)}, so something was wrong with Cloudflare or with me.`, silent: false })
+    dms.push({ text: `No checks ran from ${at(state.ran)} to ${at(now)}\n-# Cloudflare or the bot had a problem`, silent: false })
   }
 
   const down: State["down"] = {}
@@ -46,10 +46,9 @@ export function next(state: State, found: Found[], services: Service[], now: num
     const before = state.down[name]
     if (why !== null) {
       down[name] = before ?? { since: now }
-      // The angle brackets keep Discord from adding a preview of the address.
-      if (!before) broke.push(`**${name}** went down: <${services.find((s) => s.name === name)?.url}> ${why}.`)
+      if (!before) broke.push(`**${name}** went down\n-# ${why.charAt(0).toUpperCase()}${why.slice(1)}`)
     } else if (before) {
-      back.push(`**${name}** came back after ${lasted(now - before.since)}.`)
+      back.push(`**${name}** came back after ${lasted(now - before.since)}`)
     }
   }
   if (broke.length > 0) dms.push({ text: broke.join("\n"), silent: false })

@@ -106,16 +106,16 @@ test("a service that breaks gets a red card above the rest with what people can'
   await after(0)
   answers["relay.example"] = [broken(502)]
   await after(3)
-  assert.equal(shown(), "{### Relay\u2002[down]\nNobody can join.\n-# Went down at <t:1797786180:t> · <t:1797786180:R>}\n[works]Docs\n-# [checked]\u2009Checked <t:1797786180:R>")
+  assert.equal(shown(), "{### Relay\u2002[down]\nNobody can join.\n-# Down since <t:1797786180:t> · 1 minute}\n[works]Docs\n-# [checked]\u2009Checked <t:1797786180:R>")
   assert.equal([...discord.messages.values()][0]?.components[0]?.accent_color, 0xe5534b)
   await after(3)
-  assert.match(shown(), /Went down at <t:1797786180:t>/)
+  assert.match(shown(), /Down since <t:1797786180:t> · 3 minutes/)
   answers["relay.example"] = [ok("")]
   await after(3)
   assert.match(shown(), /^-# Everything is working/)
   assert.deepEqual(discord.dms, [
-    { text: "**Relay** went down: <https://relay.example/ping> answered 502.", silent: false },
-    { text: "**Relay** came back after 6 minutes.", silent: true },
+    { text: "**Relay** went down\n-# Answered 502", silent: false },
+    { text: "**Relay** came back after 6 minutes", silent: true },
   ])
 })
 
@@ -130,7 +130,7 @@ test("everything breaking at once is one DM, which gives each service's own reas
   answers = { "docs.example": [ok("Not found")] }
   await after(0)
   assert.equal(discord.dms.length, 1)
-  assert.equal(discord.dms[0]?.text, "**Relay** went down: <https://relay.example/ping> didn't answer: connection refused.\n**Docs** went down: <https://docs.example/> answered without `Welcome`.")
+  assert.equal(discord.dms[0]?.text, "**Relay** went down\n-# Didn't answer: connection refused\n**Docs** went down\n-# Answered without `Welcome`")
   assert.match(shown(), /^\{.*Relay[^}]*\}\n\{.*Docs[^}]*\}\n-# \[checked\]/)
 })
 
@@ -153,7 +153,7 @@ test("a gap in the runs longer than 10 minutes is a DM, and a late run isn't", a
   await after(9)
   assert.deepEqual(discord.dms, [])
   await after(40)
-  assert.deepEqual(discord.dms, [{ text: "I didn't check anything from <t:1797786540:t> to <t:1797788940:t>, so something was wrong with Cloudflare or with me.", silent: false }])
+  assert.deepEqual(discord.dms, [{ text: "No checks ran from <t:1797786540:t> to <t:1797788940:t>\n-# Cloudflare or the bot had a problem", silent: false }])
 })
 
 test("the bot uploads its icons once, and takes the ones its application already has", async () => {

@@ -39,7 +39,7 @@ export async function run(config: Config, env: Env, fetch: typeof globalThis.fet
   const before = ((await env.STATE.get(KEY, "json")) as State | null) ?? FIRST
   const found = await checkAll(config.services, fetch, wait)
   const now = Date.now()
-  const state = next(before, found, config.services, now)
+  const state = next(before, found, now)
   for (const { name, why } of found) if (why !== null) console.warn(`${name} is down: ${why}`)
 
   // Discord being down stops neither the checks nor the state: a DM it didn't take stays in
