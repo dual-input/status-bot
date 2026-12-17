@@ -3,7 +3,10 @@
   "name": "dualinput-status",
   "main": "src/index.ts",
   "compatibility_date": "2026-10-19",
-  // It answers no requests, so it has no address.
+  // The web page's address, and Discord's for its checks, with /discord after it.
+  "routes": [{ "pattern": "status.dualinput.app", "custom_domain": true }],
+  // The page's font and icon, which Cloudflare serves before the Worker runs.
+  "assets": { "directory": "./public" },
   "workers_dev": false,
   "preview_urls": false,
   // Each run writes the state once, and the Workers Free plan allows 1,000 KV writes a day, so

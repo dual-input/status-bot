@@ -1,11 +1,14 @@
 // The status bot: every 3 minutes, Cloudflare starts this Worker, which checks each service in
 // config.ts, sends its owner a DM about each one that broke or came back, and edits its one message
-// on Discord to match. It holds no connection to Discord and answers no requests.
+// on Discord to match. Between runs it answers requests for the web page, which shows the same. It
+// holds no connection to Discord.
 
 import { config } from "../config.ts"
 import { checkAll, type Service } from "./check.ts"
 import { Discord } from "./discord.ts"
+import { answerDiscord } from "./endpoint.ts"
 import { statusMessage } from "./message.ts"
+import { type Page, statusPage } from "./page.ts"
 import { FIRST, next, type State } from "./state.ts"
 
 export type Config = {
@@ -14,7 +17,10 @@ export type Config = {
     channel: string
     /** Whose account gets the DMs, who has to share a server with the bot. */
     owner: string
+    /** The application's public key, from its General Information page, which Discord's own requests are checked against. */
+    publicKey: string
   }
+  page: Page
   services: Service[]
 }
 
@@ -32,11 +38,24 @@ export default {
   async scheduled(_: unknown, env: Env): Promise<void> {
     await run(config, env)
   },
+  fetch: (request: Request, env: Env) => answer(config, env, request),
 }
+
+/** The web page at `/`, and Discord's checks of the bot's address at `/discord`. */
+export async function answer(config: Config, env: Env, request: Request): Promise<Response> {
+  const { pathname } = new URL(request.url)
+  if (pathname === "/discord" && request.method === "POST") return answerDiscord(request, config.discord.publicKey)
+  if (pathname !== "/") return new Response("There's no such page.", { status: 404 })
+  const state = await held(env)
+  if (state.ran === null) return new Response("Nothing has been checked yet.", { status: 503 })
+  return new Response(statusPage(config.page, config.services, { ...state, ran: state.ran }, Date.now()), { headers: { "Content-Type": "text/html; charset=utf-8" } })
+}
+
+const held = async (env: Env) => ((await env.STATE.get(KEY, "json")) as State | null) ?? FIRST
 
 /** One run. The tests give it a `fetch` and a `wait` of their own. */
 export async function run(config: Config, env: Env, fetch: typeof globalThis.fetch = (...call) => globalThis.fetch(...call), wait?: (ms: number) => Promise<void>): Promise<void> {
-  const before = ((await env.STATE.get(KEY, "json")) as State | null) ?? FIRST
+  const before = await held(env)
   const found = await checkAll(config.services, fetch, wait)
   const now = Date.now()
   const state = next(before, found, now)

@@ -7,7 +7,8 @@ import { beforeEach, mock, test } from "node:test"
 import { type Config, type Env, run } from "../src/index.ts"
 
 const config: Config = {
-  discord: { channel: "10", owner: "20" },
+  discord: { channel: "10", owner: "20", publicKey: "" },
+  page: { title: "Our status", links: [] },
   services: [
     { name: "Relay", down: "Nobody can join.", url: "https://relay.example/ping" },
     { name: "Docs", down: "You can't read the docs.", url: "https://docs.example/", contains: "Welcome" },

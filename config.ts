@@ -8,6 +8,14 @@ export const config: Config = {
   discord: {
     channel: "1583109558312767489",
     owner: "222839244618596352",
+    publicKey: "b77142ab2a31140fd28abddfc7746ec99017e3bb3e5430e40cee95f378eeafc3",
+  },
+  page: {
+    title: "Dual Input Status",
+    links: [
+      { name: "Docs", url: "https://docs.dualinput.app" },
+      { name: "Discord", url: "https://discord.gg/Z8MqaSFczT" },
+    ],
   },
   services: [
     {
