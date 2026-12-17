@@ -48,12 +48,14 @@ You need Node 22.18 or newer, a Cloudflare account, and a Discord server you can
    Get-Clipboard | npx wrangler secret put DISCORD_BOT_TOKEN
    ```
 
+8. To have every push to `main` deploy itself, through [deploy.yml](.github/workflows/deploy.yml), make a Cloudflare API token through [this link](https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_kv_storage%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_routes%22%2C%22type%22%3A%22edit%22%7D%5D&accountId=*&zoneId=all&name=status-bot-ci), which fills in what it needs, and add two secrets under your repository's Settings, Secrets and variables, Actions: `CLOUDFLARE_API_TOKEN`, the token, and `CLOUDFLARE_ACCOUNT_ID`, your account's ID.
+
 The message shows up within 3 minutes, or up to 15 after the first deploy, which is how long Cloudflare can take to start a new schedule ([Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/)).
 If it doesn't, `npx wrangler tail` shows what each run met.
 
 ## Change it
 
-`npm test` checks the types and runs the tests, and `npm run deploy` puts a change live.
+`npm test` checks the types and runs the tests, and a push to `main` runs them again and puts the change live.
 The icons are the SVGs in [icons/](icons/): after changing one, run `npm run icons`, and the bot uploads it to its application after the next deploy.
 Choose an address for each service that fails when the service does: a page that loads while its database is down tells you nothing, so our backend has a `/v1/health` that asks its database.
 
