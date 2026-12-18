@@ -49,6 +49,12 @@ export const config: Config = {
       contains: "Dual Input",
     },
     {
+      name: "Project memory",
+      down: "The project memory is currently unavailable.",
+      url: "https://memory.dualinput.app/llms.txt",
+      contains: "Dual Input's project memory",
+    },
+    {
       name: "Submission bot",
       down: "Submitting and approving profiles are currently not possible.",
       url: "https://bot.dualinput.app/v1/waiting",
